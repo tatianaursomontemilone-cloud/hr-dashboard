@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>People Analytics — Headcount Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --surface2: #f0efe9;
+    --border: rgba(0,0,0,0.08);
+    --text: #1a1a18;
+    --text2: #6b6a65;
+    --text3: #9e9d98;
+    --blue: #185FA5;
+    --blue-light: #E6F1FB;
+    --green: #3B6D11;
+    --green-light: #EAF3DE;
+    --red: #A32D2D;
+    --red-light: #FCEBEB;
+    --amber: #BA7517;
+    --amber-light: #FAEEDA;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+  /* HEADER */
+  .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 2rem; display: flex; align-items: center; justify-content: space-between; height: 60px; position: sticky; top: 0; z-index: 100; }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 32px; height: 32px; background: var(--text); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .logo svg { width: 18px; height: 18px; fill: white; }
+  .header-title { font-size: 15px; font-weight: 600; }
+  .header-sub { font-size: 12px; color: var(--text2); }
+  .last-update { font-size: 11px; color: var(--text3); background: var(--surface2); padding: 4px 10px; border-radius: 20px; }
+
+  /* LAYOUT */
+  .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1.5rem; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 4px; margin-bottom: 1.5rem; background: var(--surface2); border-radius: var(--radius-sm); padding: 4px; width: fit-content; }
+  .tab { padding: 6px 18px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: transparent; color: var(--text2); transition: all 0.15s; }
+  .tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .tab:hover:not(.active) { color: var(--text); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* METRIC CARDS */
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.1rem 1.25rem; }
+  .metric-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); margin-bottom: 6px; }
+  .metric-value { font-size: 28px; font-weight: 600; line-height: 1; margin-bottom: 4px; }
+  .metric-sub { font-size: 11px; color: var(--text2); }
+  .up { color: var(--green); }
+  .down { color: var(--red); }
+  .neutral { color: var(--blue); }
+
+  /* CHART CARDS */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.25rem; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .card-sub { font-size: 12px; color: var(--text2); margin-bottom: 1.25rem; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* GRID 2 COLS */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+  @media(max-width: 700px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* HEATMAP */
+  .heatmap-wrap { overflow-x: auto; }
+  .heatmap-grid { display: grid; grid-template-columns: 52px repeat(12, minmax(44px, 1fr)); gap: 3px; min-width: 600px; }
+  .hm-header { font-size: 10px; font-weight: 500; color: var(--text3); text-align: center; padding: 2px 0; }
+  .hm-year { font-size: 11px; font-weight: 600; color: var(--text2); display: flex; align-items: center; }
+  .hm-cell { border-radius: 4px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; cursor: default; transition: transform 0.1s; }
+  .hm-cell:hover { transform: scale(1.08); z-index: 2; position: relative; }
+  .hm-empty { border-radius: 4px; height: 32px; background: var(--surface2); }
+  .legend-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+  /* YOY TABLE */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--surface2); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .pill-up { background: var(--green-light); color: var(--green); }
+  .pill-dn { background: var(--red-light); color: var(--red); }
+  .pill-neu { background: var(--surface2); color: var(--text2); }
+  .pill-par { background: var(--amber-light); color: var(--amber); }
+
+  /* INSIGHTS */
+  .insights { display: flex; flex-direction: column; gap: 10px; }
+  .insight { display: flex; gap: 14px; align-items: flex-start; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+  .insight-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; }
+  .insight-body { flex: 1; }
+  .insight-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .insight-text { font-size: 13px; color: var(--text2); line-height: 1.6; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 5px; }
+
+  /* MONTHLY TABLE */
+  .monthly-table { font-size: 12px; }
+  .monthly-table thead th { font-size: 10px; }
+  .monthly-table td { padding: 7px 10px; }
+  .bar-inline { display: flex; align-items: center; gap: 6px; }
+  .bar-track { flex: 1; height: 4px; background: var(--surface2); border-radius: 2px; min-width: 40px; }
+  .bar-fill { height: 4px; border-radius: 2px; }
+
+  /* FOOTER */
+  .footer { text-align: center; font-size: 11px; color: var(--text3); padding: 2rem 0 1rem; }
+
+  /* SECTION LABEL */
+  .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text3); margin-bottom: 0.75rem; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    </div>
+    <div>
+      <div class="header-title">People Analytics</div>
+      <div class="header-sub">Headcount &amp; Rotación</div>
+    </div>
+  </div>
+  <div class="last-update" id="last-update"></div>
+</div>
+
+<div class="container">
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('resumen')">Resumen</button>
+    <button class="tab" onclick="showTab('tendencia')">Tendencia</button>
+    <button class="tab" onclick="showTab('heatmap')">Mapa de calor</button>
+    <button class="tab" onclick="showTab('yoy')">YoY</button>
+    <button class="tab" onclick="showTab('mensual')">Detalle mensual</button>
+    <button class="tab" onclick="showTab('insights')">Insights</button>
+  </div>
+
+  <!-- RESUMEN -->
+  <div id="tab-resumen" class="panel active">
+    <div class="metrics-grid" id="metrics-grid"></div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Evolución headcount</div>
+        <div class="card-sub">Todos los períodos disponibles</div>
+        <div class="chart-wrap" style="height:220px">
+          <canvas id="hcMiniChart" role="img" aria-label="Mini gráfico de headcount"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Altas vs Bajas — últimos 12 meses</div>
+        <div class="card-sub">Balance mensual reciente</div>
+        <div class="chart-wrap" style="height:220px">
+          <canvas id="movMiniChart" role="img" aria-label="Altas y bajas últimos 12 meses"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TENDENCIA -->
+  <div id="tab-tendencia" class="panel">
+    <div class="card">
+      <div class="card-title">Headcount mensual histórico</div>
+      <div class="card-sub">Evolución completa desde enero 2021</div>
+      <div class="chart-wrap" style="height:300px">
+        <canvas id="hcFullChart" role="img" aria-label="Headcount histórico completo"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Altas y bajas mensuales</div>
+      <div class="card-sub">Barras positivas = altas · Barras negativas = bajas</div>
+      <div class="chart-wrap" style="height:280px">
+        <canvas id="movFullChart" role="img" aria-label="Altas y bajas históricas"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Balance neto mensual</div>
+      <div class="card-sub">Altas menos bajas por mes</div>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="netChart" role="img" aria-label="Balance neto mensual"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEATMAP -->
+  <div id="tab-heatmap" class="panel">
+    <div class="card">
+      <div class="card-title">Mapa de calor — Altas</div>
+      <div class="card-sub">Intensidad de ingresos por mes y año</div>
+      <div class="heatmap-wrap"><div class="heatmap-grid" id="hm-altas"></div></div>
+      <div class="legend-row">
+        <div class="legend-item"><div class="legend-swatch" style="background:#C0DD97"></div>Bajo</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#639922"></div>Medio</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#27500A"></div>Alto</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Mapa de calor — Bajas</div>
+      <div class="card-sub">Intensidad de egresos por mes y año</div>
+      <div class="heatmap-wrap"><div class="heatmap-grid" id="hm-bajas"></div></div>
+      <div class="legend-row">
+        <div class="legend-item"><div class="legend-swatch" style="background:#F7C1C1"></div>Bajo</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#E24B4A"></div>Medio</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#501313"></div>Alto</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- YOY -->
+  <div id="tab-yoy" class="panel">
+    <div class="card">
+      <div class="card-title">Comparativo interanual (YoY)</div>
+      <div class="card-sub">Headcount de cierre, movimientos y variaciones</div>
+      <div class="chart-wrap" style="height:260px; margin-bottom:1.25rem;">
+        <canvas id="yoyChart" role="img" aria-label="Headcount por año"></canvas>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Año</th><th>HC cierre</th><th>Var. YoY</th>
+            <th>Altas</th><th>Bajas</th><th>Balance</th><th>Tasa rot.</th>
+          </tr></thead>
+          <tbody id="yoy-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- DETALLE MENSUAL -->
+  <div id="tab-mensual" class="panel">
+    <div class="card">
+      <div class="card-title">Detalle mensual completo</div>
+      <div class="card-sub">Todos los períodos — headcount, altas, bajas y tasa de rotación mensual</div>
+      <div class="table-wrap">
+        <table class="monthly-table">
+          <thead><tr>
+            <th>Período</th><th>Headcount</th><th>Altas</th><th>Bajas</th>
+            <th>Balance</th><th>Rot. mensual</th><th>Var. HC</th>
+          </tr></thead>
+          <tbody id="monthly-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- INSIGHTS -->
+  <div id="tab-insights" class="panel">
+    <div class="insights" id="insights-list"></div>
+  </div>
+
+</div>
+
+<div class="footer">People Analytics Dashboard · Actualizado <span id="footer-date"></span></div>
+
+<script>
+// ============================================================
+// DATOS — Para actualizar: modificá los arrays dentro de DATA
+// Formato: cada año tiene 12 valores (uno por mes, ene→dic)
+// Si el mes no ocurrió aún, usá null
+// ============================================================
+const DATA = {
+  headcount: {
+    2021: [927,898,879,859,850,861,877,980,942,915,1003,954],
+    2022: [964,967,1062,1078,1149,1159,1134,1120,1185,1202,1261,1219],
+    2023: [1246,1248,1298,1341,1377,1306,1333,1382,1354,1372,1494,1471],
+    2024: [1463,1437,1415,1459,1472,1409,1389,1350,1298,1298,1333,1412],
+    2025: [1416,1466,1520,1409,1450,1491,1438,1285,1237,1332,1408,1439],
+    2026: [1415,1342,1341,null,null,null,null,null,null,null,null,null]
+  },
+  altas: {
+    2021: [132,48,53,20,25,44,70,175,49,64,185,104],
+    2022: [100,94,223,154,191,123,109,99,193,151,145,98],
+    2023: [169,133,225,187,161,54,158,204,101,124,271,142],
+    2024: [171,120,142,178,147,61,119,114,99,146,176,213],
+    2025: [157,200,261,105,182,164,110,29,43,194,164,134],
+    2026: [151,118,107,null,null,null,null,null,null,null,null,null]
+  },
+  bajas: {
+    2021: [81,79,71,41,33,34,52,74,87,89,139,112],
+    2022: [92,90,131,130,127,118,123,123,127,132,92,98],
+    2023: [144,127,182,139,128,128,129,150,129,112,146,161],
+    2024: [183,149,158,141,147,104,152,140,154,146,138,137],
+    2025: [154,160,204,213,133,127,160,181,93,101,85,105],
+    2026: [151,118,120,null,null,null,null,null,null,null,null,null]
+  },
+  lastUpdate: "Abril 2026"
+};
+// ============================================================
+
+const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const YEARS = Object.keys(DATA.headcount).map(Number);
+
+// Flatten data
+let allLabels=[], allHC=[], allAltas=[], allBajas=[], allNet=[];
+YEARS.forEach(y => {
+  for(let m=0; m<12; m++){
+    const hc = DATA.headcount[y][m];
+    if(hc === null) continue;
+    allLabels.push(MESES[m]+" "+String(y).slice(2));
+    allHC.push(hc);
+    allAltas.push(DATA.altas[y][m]);
+    allBajas.push(DATA.bajas[y][m]);
+    allNet.push(DATA.altas[y][m] - DATA.bajas[y][m]);
+  }
+});
+
+// Last 12 months
+const last12Labels = allLabels.slice(-12);
+const last12HC = allHC.slice(-12);
+const last12Altas = allAltas.slice(-12);
+const last12Bajas = allBajas.slice(-12);
+
+// Update date
+document.getElementById('last-update').textContent = 'Actualizado: ' + DATA.lastUpdate;
+document.getElementById('footer-date').textContent = DATA.lastUpdate;
+
+// Tabs
+function showTab(id) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// Chart defaults
+const gridColor = 'rgba(0,0,0,0.05)';
+const tickColor = 'rgba(0,0,0,0.35)';
+const baseOpts = (minY) => ({
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ' ' + Math.abs(ctx.parsed.y).toLocaleString('es-AR') } } },
+  scales: {
+    x: { ticks: { color: tickColor, font:{size:10}, autoSkip:true, maxTicksLimit:16, maxRotation:45 }, grid: { color: gridColor } },
+    y: { ticks: { color: tickColor, font:{size:10}, callback: v => Math.abs(v).toLocaleString('es-AR') }, grid: { color: gridColor }, min: minY }
+  }
+});
+
+// ---- METRIC CARDS ----
+const curHC = allHC[allHC.length-1];
+const prevYearHC = DATA.headcount[YEARS[YEARS.length-2]];
+const prevDec = prevYearHC[11];
+const yoyPct = ((curHC - prevDec)/prevDec*100).toFixed(1);
+
+const totalAltas2025 = DATA.altas[2025].filter(v=>v!==null).reduce((a,b)=>a+b,0);
+const totalBajas2025 = DATA.bajas[2025].filter(v=>v!==null).reduce((a,b)=>a+b,0);
+const hcMedio2025 = (DATA.headcount[2025][0] + DATA.headcount[2025][11]) / 2;
+const rot2025 = ((totalAltas2025+totalBajas2025)/hcMedio2025*100).toFixed(0);
+
+const netBalance = allNet.reduce((a,b)=>a+b,0);
+
+const metricsData = [
+  { label:'Headcount actual', value: curHC.toLocaleString('es-AR'), sub: allLabels[allLabels.length-1], cls:'neutral' },
+  { label:'Var. vs año anterior', value: (yoyPct>=0?'+':'')+yoyPct+'%', sub: 'Cierre anterior: '+prevDec.toLocaleString('es-AR'), cls: parseFloat(yoyPct)>=0?'up':'down' },
+  { label:'Pico histórico', value: Math.max(...allHC).toLocaleString('es-AR'), sub: allLabels[allHC.indexOf(Math.max(...allHC))], cls:'neutral' },
+  { label:'Rotación 2025', value: rot2025+'%', sub: 'Altas + bajas / HC medio', cls: parseInt(rot2025)>100?'down':'neutral' },
+  { label:'Altas 2025', value: totalAltas2025.toLocaleString('es-AR'), sub: 'Total anual', cls:'up' },
+  { label:'Bajas 2025', value: totalBajas2025.toLocaleString('es-AR'), sub: 'Total anual', cls:'down' },
+];
+const mg = document.getElementById('metrics-grid');
+metricsData.forEach(m => {
+  mg.innerHTML += `<div class="metric"><div class="metric-label">${m.label}</div><div class="metric-value ${m.cls}">${m.value}</div><div class="metric-sub">${m.sub}</div></div>`;
+});
+
+// ---- CHARTS ----
+new Chart(document.getElementById('hcMiniChart'), {
+  type:'line', data:{ labels:allLabels, datasets:[{ data:allHC, borderColor:'#185FA5', backgroundColor:'rgba(24,95,165,0.06)', borderWidth:2, pointRadius:0, fill:true, tension:0.3 }]},
+  options: baseOpts(800)
+});
+
+new Chart(document.getElementById('movMiniChart'), {
+  type:'bar', data:{ labels:last12Labels, datasets:[
+    { label:'Altas', data:last12Altas, backgroundColor:'rgba(59,109,17,0.7)', borderRadius:3 },
+    { label:'Bajas', data:last12Bajas.map(v=>-v), backgroundColor:'rgba(163,45,45,0.7)', borderRadius:3 }
+  ]},
+  options: baseOpts(null)
+});
+
+new Chart(document.getElementById('hcFullChart'), {
+  type:'line', data:{ labels:allLabels, datasets:[{ data:allHC, borderColor:'#185FA5', backgroundColor:'rgba(24,95,165,0.07)', borderWidth:2.5, pointRadius:0, pointHoverRadius:5, fill:true, tension:0.3 }]},
+  options: baseOpts(800)
+});
+
+new Chart(document.getElementById('movFullChart'), {
+  type:'bar', data:{ labels:allLabels, datasets:[
+    { label:'Altas', data:allAltas, backgroundColor:'rgba(59,109,17,0.72)', borderRadius:2 },
+    { label:'Bajas', data:allBajas.map(v=>-v), backgroundColor:'rgba(163,45,45,0.72)', borderRadius:2 }
+  ]},
+  options: baseOpts(null)
+});
+
+new Chart(document.getElementById('netChart'), {
+  type:'bar', data:{ labels:allLabels, datasets:[{
+    data:allNet,
+    backgroundColor: allNet.map(v=>v>=0?'rgba(59,109,17,0.7)':'rgba(163,45,45,0.7)'),
+    borderRadius:3
+  }]},
+  options: baseOpts(null)
+});
+
+// ---- YOY CHART ----
+const yoyYears = YEARS.filter(y => y < 2026);
+const yoyHC = yoyYears.map(y => {
+  const arr = DATA.headcount[y].filter(v=>v!==null);
+  return arr[arr.length-1];
+});
+new Chart(document.getElementById('yoyChart'), {
+  type:'bar', data:{ labels:yoyYears, datasets:[{ data:yoyHC, backgroundColor:'rgba(24,95,165,0.75)', borderRadius:6 }]},
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx=>' HC: '+ctx.parsed.y.toLocaleString('es-AR') }} },
+    scales:{
+      x:{ ticks:{color:tickColor,font:{size:12}}, grid:{color:gridColor} },
+      y:{ ticks:{color:tickColor,font:{size:11}, callback:v=>v.toLocaleString('es-AR')}, grid:{color:gridColor}, min:800 }
+    }
+  }
+});
+
+// ---- YOY TABLE ----
+const yoyBody = document.getElementById('yoy-body');
+YEARS.forEach((y,i) => {
+  const hcArr = DATA.headcount[y].filter(v=>v!==null);
+  const altArr = DATA.altas[y].filter(v=>v!==null);
+  const bajArr = DATA.bajas[y].filter(v=>v!==null);
+  const hcClose = hcArr[hcArr.length-1];
+  const totAltas = altArr.reduce((a,b)=>a+b,0);
+  const totBajas = bajArr.reduce((a,b)=>a+b,0);
+  const balance = totAltas - totBajas;
+  const isParcial = DATA.headcount[y].some(v=>v===null);
+  const prev = i>0 ? (() => { const pa=DATA.headcount[YEARS[i-1]].filter(v=>v!==null); return pa[pa.length-1]; })() : null;
+  const pct = prev ? ((hcClose-prev)/prev*100).toFixed(1) : null;
+  const hcMed = prev ? (hcClose+prev)/2 : hcClose;
+  const rot = isParcial ? '—' : ((totAltas+totBajas)/hcMed*100).toFixed(0)+'%';
+  const pctHtml = !pct ? '<span class="pill pill-neu">base</span>' : parseFloat(pct)>=0 ? `<span class="pill pill-up">+${pct}%</span>` : `<span class="pill pill-dn">${pct}%</span>`;
+  const balHtml = balance>=0 ? `<span class="up">+${balance.toLocaleString('es-AR')}</span>` : `<span class="down">${balance.toLocaleString('es-AR')}</span>`;
+  yoyBody.innerHTML += `<tr>
+    <td><strong>${y}</strong>${isParcial?' <span class="pill pill-par">parcial</span>':''}</td>
+    <td>${hcClose.toLocaleString('es-AR')}</td>
+    <td>${pctHtml}</td>
+    <td>${totAltas.toLocaleString('es-AR')}</td>
+    <td>${totBajas.toLocaleString('es-AR')}</td>
+    <td>${balHtml}</td>
+    <td>${rot}</td>
+  </tr>`;
+});
+
+// ---- MONTHLY TABLE ----
+const monthBody = document.getElementById('monthly-body');
+const maxAltas = Math.max(...allAltas), maxBajas = Math.max(...allBajas);
+let prevHC = null;
+YEARS.forEach(y => {
+  for(let m=0; m<12; m++){
+    const hc = DATA.headcount[y][m];
+    if(hc===null) continue;
+    const a = DATA.altas[y][m], b = DATA.bajas[y][m];
+    const net = a - b;
+    const rotM = ((a+b)/hc*100).toFixed(1)+'%';
+    const varHC = prevHC ? ((hc-prevHC)/prevHC*100).toFixed(1) : null;
+    const varHtml = !varHC ? '—' : parseFloat(varHC)>=0 ? `<span class="up">+${varHC}%</span>` : `<span class="down">${varHC}%</span>`;
+    const netHtml = net>=0 ? `<span class="up">+${net}</span>` : `<span class="down">${net}</span>`;
+    const aW = Math.round((a/maxAltas)*60);
+    const bW = Math.round((b/maxBajas)*60);
+    monthBody.innerHTML += `<tr>
+      <td><strong>${MESES[m]} ${y}</strong></td>
+      <td>${hc.toLocaleString('es-AR')}</td>
+      <td><div class="bar-inline">${a}<div class="bar-track"><div class="bar-fill" style="width:${aW}px;background:#639922"></div></div></div></td>
+      <td><div class="bar-inline">${b}<div class="bar-track"><div class="bar-fill" style="width:${bW}px;background:#E24B4A"></div></div></div></td>
+      <td>${netHtml}</td>
+      <td>${rotM}</td>
+      <td>${varHtml}</td>
+    </tr>`;
+    prevHC = hc;
+  }
+});
+
+// ---- HEATMAPS ----
+function buildHeatmap(id, data, palFn) {
+  const el = document.getElementById(id);
+  const allVals = Object.values(data).flat().filter(v=>v!==null);
+  const mn = Math.min(...allVals), mx = Math.max(...allVals);
+  ['', ...MESES].forEach(h => {
+    const d = document.createElement('div');
+    d.className = 'hm-header';
+    d.textContent = h;
+    el.appendChild(d);
+  });
+  YEARS.forEach(y => {
+    const yr = document.createElement('div');
+    yr.className = 'hm-year';
+    yr.textContent = y;
+    el.appendChild(yr);
+    for(let m=0; m<12; m++){
+      const v = data[y][m];
+      const cell = document.createElement('div');
+      if(v === null) {
+        cell.className = 'hm-empty';
+      } else {
+        cell.className = 'hm-cell';
+        const t = (v-mn)/(mx-mn);
+        const {bg,fg} = palFn(t);
+        cell.style.background = bg;
+        cell.style.color = fg;
+        cell.textContent = v;
+        cell.title = MESES[m]+' '+y+': '+v;
+      }
+      el.appendChild(cell);
+    }
+  });
+}
+
+buildHeatmap('hm-altas', DATA.altas, t => {
+  if(t<0.33) return {bg:'#C0DD97',fg:'#27500A'};
+  if(t<0.66) return {bg:'#639922',fg:'#EAF3DE'};
+  return {bg:'#27500A',fg:'#C0DD97'};
+});
+buildHeatmap('hm-bajas', DATA.bajas, t => {
+  if(t<0.33) return {bg:'#F7C1C1',fg:'#791F1F'};
+  if(t<0.66) return {bg:'#E24B4A',fg:'#FCEBEB'};
+  return {bg:'#501313',fg:'#F7C1C1'};
+});
+
+// ---- INSIGHTS ----
+const insightsData = [
+  { color:'#185FA5', tag:'Crecimiento', tagBg:'#E6F1FB', tagFg:'#185FA5', title:'Expansión sostenida 2021–2023', text:'La empresa casi duplicó su plantilla en 3 años: de 927 a 1.471 empleados (+59%). Las altas superaron ampliamente a las bajas en todos los períodos. Fase de crecimiento activo.' },
+  { color:'#A32D2D', tag:'Alerta', tagBg:'#FCEBEB', tagFg:'#A32D2D', title:'Punto de inflexión en 2024', text:'Primer año con balance negativo (−63). Las bajas (1.749) superaron a las altas (1.686). El headcount cayó de 1.463 en enero a 1.412 en diciembre. Señal clara de reestructuración o ajuste de plantilla.' },
+  { color:'#3B6D11', tag:'Estabilización', tagBg:'#EAF3DE', tagFg:'#3B6D11', title:'Recuperación parcial en 2025', text:'El balance volvió a terreno positivo (+27), pero con mínimo crecimiento. La empresa detuvo la caída sin retomar el ritmo expansivo. 2025 fue un año de transición o consolidación.' },
+  { color:'#BA7517', tag:'Estacionalidad', tagBg:'#FAEEDA', tagFg:'#BA7517', title:'Picos de altas: Marzo, Noviembre y Agosto', text:'Marzo es consistentemente el mes con más ingresos en todos los años (pico 2025: 261). Noviembre cierra el año con incorporaciones fuertes. Agosto muestra un repunte post-receso.' },
+  { color:'#BA7517', tag:'Estacionalidad', tagBg:'#FAEEDA', tagFg:'#BA7517', title:'Picos de bajas: Enero, Marzo y Abril', text:'Abril 2025 registró el máximo puntual de bajas (213), coincidiendo posiblemente con cierres de evaluación de desempeño. Enero también concentra salidas, probablemente por no renovación de contratos.' },
+  { color:'#A32D2D', tag:'Riesgo', tagBg:'#FCEBEB', tagFg:'#A32D2D', title:'2026 arranca con tendencia negativa', text:'En solo 3 meses el headcount ya cayó de 1.415 a 1.341 (−74 personas). Las bajas (389) superan a las altas (376). Si continúa la tendencia, 2026 podría ser el año con mayor pérdida neta de la serie.' },
+  { color:'#531CB3', tag:'KPI crítico', tagBg:'#EEEDFE', tagFg:'#534AB7', title:'Tasa de rotación estructuralmente alta', text:'La rotación supera el 100% anual desde 2022, lo que implica reemplazar prácticamente toda la plantilla cada año. Los costos de selección, onboarding y pérdida de conocimiento son muy elevados. Se recomienda segmentar rotación por área, antigüedad y motivo de egreso.' },
+];
+const il = document.getElementById('insights-list');
+insightsData.forEach(ins => {
+  il.innerHTML += `<div class="insight">
+    <div class="insight-dot" style="background:${ins.color}; margin-top:18px;"></div>
+    <div class="insight-body">
+      <div><span class="tag" style="background:${ins.tagBg};color:${ins.tagFg}">${ins.tag}</span></div>
+      <div class="insight-title">${ins.title}</div>
+      <div class="insight-text">${ins.text}</div>
+    </div>
+  </div>`;
+});
+</script>
+</body>
+</html>
